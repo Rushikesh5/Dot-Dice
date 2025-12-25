@@ -1,0 +1,15 @@
+{
+  "name": "Dice & Dots Strategy",
+  "short_name": "DiceDots",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#2575fc",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/128/128421.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

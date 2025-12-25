@@ -1,0 +1,180 @@
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dice & Dots Pro</title>
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            --container: rgba(255, 255, 255, 0.95);
+            --text: #2d3436;
+            --canvas-bg: #ffffff;
+            --p1: #6a11cb;
+            --p2: #ff4b2b;
+        }
+
+        [data-theme="dark"] {
+            --bg-gradient: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+            --container: rgba(22, 33, 62, 0.95);
+            --text: #ffffff;
+            --canvas-bg: #1a1a2e;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0; display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; background: var(--bg-gradient); color: var(--text);
+            transition: 0.5s; overflow: hidden;
+        }
+
+        .game-container {
+            background: var(--container); padding: 20px; border-radius: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3); text-align: center;
+            width: 90%; max-width: 650px; backdrop-filter: blur(10px);
+        }
+
+        .header { display: flex; justify-content: space-between; margin-bottom: 15px; }
+        
+        canvas {
+            background: var(--canvas-bg); border: 3px solid #555; border-radius: 15px;
+            width: 100%; height: auto; touch-action: none; cursor: crosshair;
+        }
+
+        .stats { display: flex; justify-content: space-around; margin: 15px 0; font-size: 1.1rem; }
+        .p1-score { color: var(--p1); font-weight: 800; }
+        .p2-score { color: var(--p2); font-weight: 800; }
+
+        .dice-area { display: flex; align-items: center; justify-content: center; gap: 15px; margin: 15px 0; }
+        #diceDisplay {
+            width: 55px; height: 55px; background: white; border: 3px solid #333;
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            font-size: 1.8rem; font-weight: bold; color: #333;
+        }
+
+        button { padding: 10px 15px; border-radius: 10px; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-roll { background: #2575fc; color: white; flex-grow: 1; }
+        .btn-reset { background: #e74c3c; color: white; }
+        button:disabled { background: #ccc; }
+    </style>
+</head>
+<body data-theme="light">
+
+<div class="game-container">
+    <div class="header">
+        <button onclick="toggleTheme()">🌙 Mode</button>
+        <button class="btn-reset" onclick="resetGame()">🔄 Reset</button>
+    </div>
+
+    <div class="stats">
+        <div class="p1-score">P1: <span id="p1Score">0</span></div>
+        <div id="turnIndicator" style="font-weight: bold;">Player 1's Turn</div>
+        <div class="p2-score">P2: <span id="p2Score">0</span></div>
+    </div>
+
+    <div class="dice-area">
+        <div id="diceDisplay">?</div>
+        <button class="btn-roll" id="rollBtn" onclick="rollDice()">Roll Dice</button>
+    </div>
+
+    <canvas id="gameCanvas" width="600" height="400"></canvas>
+    <p id="statusText">Roll to see how many lines you can draw!</p>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let dots = [], lines = [], currentPlayer = 1, scores = {1:0, 2:0};
+    let selectedDot = null, movesLeft = 0, isRolling = false, mousePos = {x:0, y:0};
+
+    function initDots() {
+        dots = []; lines = [];
+        while(dots.length < 22) {
+            let d = { x: 40 + Math.random()*520, y: 40 + Math.random()*320 };
+            if(!dots.some(ex => Math.hypot(ex.x-d.x, ex.y-d.y) < 60)) dots.push(d);
+        }
+    }
+
+    function rollDice() {
+        if(movesLeft > 0 || isRolling) return;
+        isRolling = true;
+        let count = 0;
+        let anim = setInterval(() => {
+            movesLeft = Math.floor(Math.random()*6)+1;
+            document.getElementById('diceDisplay').innerText = movesLeft;
+            if(count++ > 10) { clearInterval(anim); isRolling = false; updateUI(); }
+        }, 60);
+    }
+
+    canvas.onmousedown = (e) => {
+        if(movesLeft <= 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (600/rect.width);
+        const y = (e.clientY - rect.top) * (400/rect.height);
+        const dot = dots.find(d => Math.hypot(d.x-x, d.y-y) < 20);
+
+        if(dot) {
+            if(!selectedDot) selectedDot = dot;
+            else if(selectedDot !== dot) {
+                if(!lines.some(l => (l.p1===selectedDot && l.p2===dot) || (l.p1===dot && l.p2===selectedDot))) {
+                    lines.push({p1:selectedDot, p2:dot, color: currentPlayer === 1 ? '#6a11cb' : '#ff4b2b'});
+                    scores[currentPlayer]++;
+                    movesLeft--;
+                    if(movesLeft === 0) currentPlayer = currentPlayer === 1 ? 2 : 1;
+                    selectedDot = null;
+                }
+            }
+        }
+        updateUI(); draw();
+    };
+
+    canvas.onmousemove = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        mousePos = { x: (e.clientX - rect.left) * (600/rect.width), y: (e.clientY - rect.top) * (400/rect.height) };
+        draw();
+    };
+
+    function updateUI() {
+        document.getElementById('p1Score').innerText = scores[1];
+        document.getElementById('p2Score').innerText = scores[2];
+        const t = document.getElementById('turnIndicator');
+        t.innerText = `Player ${currentPlayer}'s Turn`;
+        t.style.color = currentPlayer === 1 ? '#6a11cb' : '#ff4b2b';
+        document.getElementById('statusText').innerText = movesLeft > 0 ? `Moves remaining: ${movesLeft}` : "Roll the dice!";
+        document.getElementById('rollBtn').disabled = movesLeft > 0;
+    }
+
+    function draw() {
+        ctx.clearRect(0,0,600,400);
+        const dark = document.body.getAttribute('data-theme') === 'dark';
+        lines.forEach(l => {
+            ctx.beginPath(); ctx.moveTo(l.p1.x, l.p1.y); ctx.lineTo(l.p2.x, l.p2.y);
+            ctx.strokeStyle = l.color; ctx.lineWidth = 4; ctx.stroke();
+        });
+        if(selectedDot && movesLeft > 0) {
+            ctx.beginPath(); ctx.moveTo(selectedDot.x, selectedDot.y); ctx.lineTo(mousePos.x, mousePos.y);
+            ctx.strokeStyle = "rgba(150,150,150,0.5)"; ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+        }
+        dots.forEach(d => {
+            ctx.beginPath(); ctx.arc(d.x, d.y, 8, 0, 7);
+            ctx.fillStyle = selectedDot === d ? 'gold' : (dark ? '#e94560' : '#2c3e50');
+            ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke();
+        });
+    }
+
+    function toggleTheme() {
+        const b = document.body;
+        b.setAttribute('data-theme', b.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+        draw();
+    }
+
+    function resetGame() { if(confirm("Reset?")) { scores={1:0,2:0}; movesLeft=0; currentPlayer=1; initDots(); updateUI(); draw(); } }
+
+    initDots(); draw();
+</script>
+</body>
+</html>
+
